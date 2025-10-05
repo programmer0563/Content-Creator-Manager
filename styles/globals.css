@@ -1,5 +1,5 @@
-@import 'tailwindcss';
-@import 'tw-animate-css';
+@import "tailwindcss";
+/* Removed @import 'tw-animate-css' that was causing the syntax error */
 
 @custom-variant dark (&:is(.dark *));
 

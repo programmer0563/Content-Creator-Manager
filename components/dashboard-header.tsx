@@ -47,7 +47,7 @@ export function DashboardHeader() {
               <Sparkles className="w-5 h-5 text-white" />
             </div>
             <h1 className="text-xl font-bold bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent">
-              Content Creator Manager
+              Contenxio
             </h1>
           </motion.div>
         </div>

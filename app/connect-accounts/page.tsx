@@ -1,42 +1,120 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { motion } from "framer-motion"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { Youtube, Instagram, CheckCircle, ArrowRight, LinkIcon } from "lucide-react"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Youtube, Instagram, CheckCircle, ArrowRight, LinkIcon, AlertCircle } from "lucide-react"
 import { useAuth } from "@/contexts/auth-context"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 
 export default function ConnectAccountsPage() {
   const [isConnecting, setIsConnecting] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [channelId, setChannelId] = useState("")
+  const [channelIdError, setChannelIdError] = useState("")
   const { user, updateUser } = useAuth()
   const router = useRouter()
+  const searchParams = useSearchParams()
 
-  const handleConnect = async (platform: "youtube" | "instagram") => {
-    setIsConnecting(platform)
+  useEffect(() => {
+    const youtubeConnected = searchParams.get("youtube_connected")
+    const urlChannelId = searchParams.get("channel_id")
+    const channelName = searchParams.get("channel_name")
+    const errorParam = searchParams.get("error")
+
+    if (errorParam) {
+      const errorMessages: Record<string, string> = {
+        youtube_auth_failed: "YouTube authentication failed. Please try again.",
+        no_code: "No authorization code received from YouTube.",
+        invalid_state: "Invalid state parameter. Please try again.",
+        token_exchange_failed: "Failed to exchange authorization code for tokens.",
+        channel_fetch_failed: "Failed to fetch YouTube channel information.",
+        callback_failed: "An error occurred during the callback process.",
+      }
+      setError(errorMessages[errorParam] || "An unknown error occurred.")
+    }
+
+    if (youtubeConnected === "true" && urlChannelId && channelName) {
+      updateUser({
+        connectedAccounts: {
+          ...user?.connectedAccounts,
+          youtube: {
+            channelId: urlChannelId,
+            channelName: decodeURIComponent(channelName),
+            connected: true,
+          },
+        },
+      })
+
+      // Clear URL parameters
+      window.history.replaceState({}, "", "/connect-accounts")
+    }
+
+    if (user?.connectedAccounts?.youtube?.channelId) {
+      setChannelId(user.connectedAccounts.youtube.channelId)
+    }
+  }, [searchParams, updateUser, user?.connectedAccounts])
+
+  const handleConnectYouTube = async () => {
+    setIsConnecting("youtube")
+    setError(null)
+
+    try {
+      // Redirect to YouTube OAuth endpoint
+      window.location.href = "/api/youtube/auth"
+    } catch (err) {
+      console.error("[v0] YouTube connection error:", err)
+      setError("Failed to initiate YouTube connection. Please try again.")
+      setIsConnecting(null)
+    }
+  }
+
+  const handleChannelIdSubmit = () => {
+    setChannelIdError("")
+
+    // Validate channel ID format (YouTube channel IDs start with UC and are 24 characters)
+    if (!channelId.trim()) {
+      setChannelIdError("Channel ID is required")
+      return
+    }
+
+    if (channelId.length !== 24 || !channelId.startsWith("UC")) {
+      setChannelIdError("Invalid YouTube Channel ID format. It should start with 'UC' and be 24 characters long.")
+      return
+    }
+
+    // Update user with channel ID
+    updateUser({
+      connectedAccounts: {
+        ...user?.connectedAccounts,
+        youtube: {
+          channelId: channelId.trim(),
+          channelName: user?.connectedAccounts?.youtube?.channelName || "YouTube Channel",
+          connected: true,
+        },
+      },
+    })
+  }
+
+  const handleConnectInstagram = async () => {
+    setIsConnecting("instagram")
+    setError(null)
 
     // Simulate OAuth flow
     await new Promise((resolve) => setTimeout(resolve, 2000))
 
-    const mockData = {
-      youtube: {
-        channelId: "UC123456789",
-        channelName: "My YouTube Channel",
-        connected: true,
-      },
-      instagram: {
-        accountId: "ig123456789",
-        username: "my_instagram",
-        connected: true,
-      },
-    }
-
     updateUser({
       connectedAccounts: {
         ...user?.connectedAccounts,
-        [platform]: mockData[platform],
+        instagram: {
+          accountId: "ig123456789",
+          username: "my_instagram",
+          connected: true,
+        },
       },
     })
 
@@ -44,6 +122,10 @@ export default function ConnectAccountsPage() {
   }
 
   const handleContinue = () => {
+    if (!user?.connectedAccounts?.youtube?.channelId) {
+      setError("Please enter your YouTube Channel ID before continuing")
+      return
+    }
     router.push("/dashboard")
   }
 
@@ -66,61 +148,115 @@ export default function ConnectAccountsPage() {
       >
         <div className="text-center mb-8">
           <h1 className="text-3xl font-bold bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent mb-4">
-            Connect Your Accounts
+            Connect Your YouTube Channel
           </h1>
           <p className="text-muted-foreground">
-            Connect at least one platform to unlock analytics and start managing your content
+            Enter your YouTube Channel ID to unlock analytics and start managing your content
           </p>
         </div>
 
-        <div className="grid md:grid-cols-2 gap-6 mb-8">
+        {error && (
           <motion.div
-            initial={{ opacity: 0, x: -20 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.6, delay: 0.1 }}
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="mb-6 p-4 rounded-lg glass border border-red-500/20 bg-red-500/10"
           >
-            <Card className="glass border-0 h-full">
-              <CardHeader className="text-center">
-                <div className="w-16 h-16 rounded-full bg-red-500/10 flex items-center justify-center mx-auto mb-4">
-                  <Youtube className="w-8 h-8 text-red-500" />
+            <div className="flex items-center space-x-2 text-red-500">
+              <AlertCircle className="w-5 h-5 flex-shrink-0" />
+              <p className="text-sm">{error}</p>
+            </div>
+          </motion.div>
+        )}
+
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6, delay: 0.1 }}
+          className="mb-6"
+        >
+          <Card className="glass border-0">
+            <CardHeader>
+              <CardTitle className="flex items-center space-x-2">
+                <div className="w-12 h-12 rounded-full bg-red-500/10 flex items-center justify-center">
+                  <Youtube className="w-6 h-6 text-red-500" />
                 </div>
-                <CardTitle className="flex items-center justify-center space-x-2">
-                  <span>YouTube</span>
-                  {user?.connectedAccounts?.youtube?.connected && <CheckCircle className="w-5 h-5 text-green-500" />}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="text-center space-y-4">
-                <p className="text-sm text-muted-foreground">
-                  Connect your YouTube channel to track video performance, subscriber growth, and engagement metrics.
+                <div className="flex-1">
+                  <div className="flex items-center space-x-2">
+                    <span>YouTube Channel ID</span>
+                    <Badge variant="destructive" className="text-xs">
+                      Required
+                    </Badge>
+                    {user?.connectedAccounts?.youtube?.connected && <CheckCircle className="w-5 h-5 text-green-500" />}
+                  </div>
+                </div>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="channelId">
+                  Enter your YouTube Channel ID <span className="text-red-500">*</span>
+                </Label>
+                <Input
+                  id="channelId"
+                  placeholder="UC1234567890abcdefghijk"
+                  value={channelId}
+                  onChange={(e) => {
+                    setChannelId(e.target.value)
+                    setChannelIdError("")
+                  }}
+                  className={`glass ${channelIdError ? "border-red-500" : ""}`}
+                />
+                {channelIdError && <p className="text-xs text-red-500">{channelIdError}</p>}
+                <p className="text-xs text-muted-foreground">
+                  Your Channel ID starts with "UC" and is 24 characters long. Find it in your YouTube Studio under
+                  Settings → Channel → Advanced settings.
                 </p>
-                {user?.connectedAccounts?.youtube?.connected ? (
-                  <div className="space-y-2">
-                    <Badge className="bg-green-500/10 text-green-500 border-green-500/20">Connected</Badge>
-                    <p className="text-xs text-muted-foreground">{user.connectedAccounts.youtube.channelName}</p>
+              </div>
+
+              {user?.connectedAccounts?.youtube?.connected ? (
+                <div className="space-y-2">
+                  <Badge className="bg-green-500/10 text-green-500 border-green-500/20">Connected</Badge>
+                  <p className="text-xs text-muted-foreground">{user.connectedAccounts.youtube.channelName}</p>
+                </div>
+              ) : (
+                <Button onClick={handleChannelIdSubmit} className="w-full gradient-primary text-white">
+                  <LinkIcon className="w-4 h-4 mr-2" />
+                  Connect Channel
+                </Button>
+              )}
+
+              <div className="relative">
+                <div className="absolute inset-0 flex items-center">
+                  <span className="w-full border-t" />
+                </div>
+                <div className="relative flex justify-center text-xs uppercase">
+                  <span className="bg-background px-2 text-muted-foreground">Or connect via OAuth</span>
+                </div>
+              </div>
+
+              <Button
+                onClick={handleConnectYouTube}
+                disabled={isConnecting === "youtube"}
+                variant="outline"
+                className="w-full glass bg-transparent"
+              >
+                {isConnecting === "youtube" ? (
+                  <div className="flex items-center space-x-2">
+                    <div className="w-4 h-4 border-2 border-primary/30 border-t-primary rounded-full animate-spin" />
+                    <span>Connecting...</span>
                   </div>
                 ) : (
-                  <Button
-                    onClick={() => handleConnect("youtube")}
-                    disabled={isConnecting === "youtube"}
-                    className="w-full bg-red-500 hover:bg-red-600 text-white"
-                  >
-                    {isConnecting === "youtube" ? (
-                      <div className="flex items-center space-x-2">
-                        <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                        <span>Connecting...</span>
-                      </div>
-                    ) : (
-                      <>
-                        <LinkIcon className="w-4 h-4 mr-2" />
-                        Connect YouTube
-                      </>
-                    )}
-                  </Button>
+                  <>
+                    <Youtube className="w-4 h-4 mr-2 text-red-500" />
+                    Connect via Google OAuth
+                  </>
                 )}
-              </CardContent>
-            </Card>
-          </motion.div>
+              </Button>
+            </CardContent>
+          </Card>
+        </motion.div>
 
+        <div className="grid md:grid-cols-1 gap-6 mb-8">
           <motion.div
             initial={{ opacity: 0, x: 20 }}
             animate={{ opacity: 1, x: 0 }}
@@ -147,7 +283,7 @@ export default function ConnectAccountsPage() {
                   </div>
                 ) : (
                   <Button
-                    onClick={() => handleConnect("instagram")}
+                    onClick={handleConnectInstagram}
                     disabled={isConnecting === "instagram"}
                     className="w-full bg-pink-500 hover:bg-pink-600 text-white"
                   >

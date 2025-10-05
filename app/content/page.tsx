@@ -3,7 +3,6 @@
 import { useState } from "react"
 import { motion } from "framer-motion"
 import { DashboardHeader } from "@/components/dashboard-header"
-import { DashboardSidebar } from "@/components/dashboard-sidebar"
 import { PostComposer } from "@/components/post-composer"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -117,9 +116,8 @@ export default function ContentPage() {
   return (
     <div className="min-h-screen bg-background">
       <DashboardHeader />
-      <DashboardSidebar />
 
-      <main className="ml-64 p-6">
+      <main className="p-6">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}

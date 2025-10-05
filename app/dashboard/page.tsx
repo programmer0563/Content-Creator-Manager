@@ -4,7 +4,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DashboardHeader } from "@/components/dashboard-header"
-import { DashboardSidebar } from "@/components/dashboard-sidebar"
 import { TrendingUp, Users, Calendar, Heart, Eye, MessageCircle, Plus, ArrowUpRight, Clock, Target } from "lucide-react"
 
 const stats = [
@@ -70,9 +69,8 @@ export default function DashboardPage() {
   return (
     <div className="min-h-screen bg-background">
       <DashboardHeader />
-      <DashboardSidebar />
 
-      <main className="ml-64 p-6">
+      <main className="p-6">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}

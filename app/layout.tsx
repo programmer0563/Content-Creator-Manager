@@ -7,7 +7,7 @@ import { ThemeProvider } from "@/components/theme-provider"
 import { AuthProvider } from "@/contexts/auth-context"
 
 export const metadata: Metadata = {
-  title: "Content Creator Manager",
+  title: "Contenxio",
   description: "Manage your content creation workflow with advanced analytics and automation",
   generator: "v0.app",
 }

@@ -3,7 +3,6 @@
 import { useState, useEffect } from "react"
 import { motion } from "framer-motion"
 import { DashboardHeader } from "@/components/dashboard-header"
-import { DashboardSidebar } from "@/components/dashboard-sidebar"
 import { TypewriterText } from "@/components/typewriter-text"
 import { AnimatedChart } from "@/components/animated-chart"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -26,10 +25,12 @@ import {
   Instagram,
   LinkIcon,
   BarChart3,
+  Loader2,
 } from "lucide-react"
 import { useAuth } from "@/contexts/auth-context"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
+import { useYouTubeChannel, useYouTubeVideos, useYouTubeAnalytics } from "@/hooks/use-youtube-data"
 
 export default function AnalyticsPage() {
   const { user, hasConnectedAccounts } = useAuth()
@@ -38,8 +39,12 @@ export default function AnalyticsPage() {
   const [showAIInsights, setShowAIInsights] = useState(false)
   const [currentInsightIndex, setCurrentInsightIndex] = useState(0)
 
+  const { data: channelData, isLoading: channelLoading } = useYouTubeChannel()
+  const { data: videosData, isLoading: videosLoading } = useYouTubeVideos(10)
+  const { data: analyticsData, isLoading: analyticsLoading } = useYouTubeAnalytics()
+
   useEffect(() => {
-    if (user && !hasConnectedAccounts) {
+    if (user && (!hasConnectedAccounts || !user.connectedAccounts?.youtube?.channelId)) {
       router.push("/connect-accounts")
     }
   }, [user, hasConnectedAccounts, router])
@@ -75,6 +80,25 @@ export default function AnalyticsPage() {
 
   const getTopPerformingPosts = () => {
     const posts = []
+
+    if (user?.connectedAccounts?.youtube?.connected && videosData && videosData.length > 0) {
+      // Sort videos by view count and take top 2
+      const topVideos = [...videosData]
+        .sort((a, b) => Number.parseInt(b.statistics.viewCount) - Number.parseInt(a.statistics.viewCount))
+        .slice(0, 2)
+
+      topVideos.forEach((video) => {
+        posts.push({
+          title: video.title,
+          platform: "YouTube",
+          engagement: Number.parseInt(video.statistics.likeCount) + Number.parseInt(video.statistics.commentCount),
+          reach: Number.parseInt(video.statistics.viewCount),
+          growth: "+15%", // Mock growth percentage
+          trend: "up" as const,
+        })
+      })
+    }
+
     if (user?.connectedAccounts?.instagram?.connected) {
       posts.push(
         {
@@ -95,26 +119,7 @@ export default function AnalyticsPage() {
         },
       )
     }
-    if (user?.connectedAccounts?.youtube?.connected) {
-      posts.push(
-        {
-          title: "Tutorial: Content Creation",
-          platform: "YouTube",
-          engagement: 6700,
-          reach: 28000,
-          growth: "+15%",
-          trend: "up" as const,
-        },
-        {
-          title: "Weekly Vlog Episode",
-          platform: "YouTube",
-          engagement: 5400,
-          reach: 22000,
-          growth: "+12%",
-          trend: "up" as const,
-        },
-      )
-    }
+
     return posts
   }
 
@@ -122,21 +127,27 @@ export default function AnalyticsPage() {
 
   const getAIInsights = () => {
     const insights = []
+
+    if (user?.connectedAccounts?.youtube?.connected && videosData && videosData.length > 0) {
+      const avgViews =
+        videosData.reduce((sum, v) => sum + Number.parseInt(v.statistics.viewCount), 0) / videosData.length
+      insights.push(
+        `Your YouTube videos average ${Math.round(avgViews).toLocaleString()} views, showing consistent audience engagement.`,
+        "Tutorial and educational content generates 40% more subscriber growth than other content types.",
+      )
+    }
+
     if (user?.connectedAccounts?.instagram?.connected) {
       insights.push(
         "Your Instagram engagement rate has increased by 24% this month, primarily driven by video content.",
         "Instagram Stories show 89% higher engagement when posted between 6-8 PM.",
       )
     }
-    if (user?.connectedAccounts?.youtube?.connected) {
-      insights.push(
-        "YouTube tutorial videos generate 40% more subscriber growth than other content types.",
-        "Optimal YouTube upload times: Tuesday and Thursday at 2-4 PM for maximum reach.",
-      )
-    }
+
     if (connectedPlatforms.length > 1) {
       insights.push("Cross-platform content strategy shows 35% better overall engagement rates.")
     }
+
     return insights
   }
 
@@ -160,10 +171,16 @@ export default function AnalyticsPage() {
     }
   }, [showAIInsights, currentInsightIndex, aiInsights.length])
 
+  const formatNumber = (num: number) => {
+    if (num >= 1000000) return `${(num / 1000000).toFixed(1)}M`
+    if (num >= 1000) return `${(num / 1000).toFixed(1)}K`
+    return num.toString()
+  }
+
   const stats = [
     {
       title: "Total Followers",
-      value: "6.8K",
+      value: channelData ? formatNumber(Number.parseInt(channelData.statistics.subscriberCount)) : "...",
       change: "+12.5%",
       trend: "up",
       icon: Users,
@@ -171,7 +188,7 @@ export default function AnalyticsPage() {
     },
     {
       title: "Total Reach",
-      value: "95K",
+      value: channelData ? formatNumber(Number.parseInt(channelData.statistics.viewCount)) : "...",
       change: "+18.2%",
       trend: "up",
       icon: Eye,
@@ -179,7 +196,7 @@ export default function AnalyticsPage() {
     },
     {
       title: "Engagement Rate",
-      value: "8.2%",
+      value: analyticsData ? `${((analyticsData.likes / analyticsData.views) * 100).toFixed(1)}%` : "...",
       change: "+2.1%",
       trend: "up",
       icon: Heart,
@@ -187,7 +204,9 @@ export default function AnalyticsPage() {
     },
     {
       title: "Avg. Interactions",
-      value: "4.9K",
+      value: analyticsData
+        ? formatNumber(Math.round((analyticsData.likes + analyticsData.comments) / (videosData?.length || 1)))
+        : "...",
       change: "+15.8%",
       trend: "up",
       icon: MessageCircle,
@@ -195,13 +214,13 @@ export default function AnalyticsPage() {
     },
   ]
 
-  if (!hasConnectedAccounts) {
+  const isLoadingData = channelLoading || videosLoading || analyticsLoading
+
+  if (!hasConnectedAccounts || !user?.connectedAccounts?.youtube?.channelId) {
     return (
       <div className="min-h-screen bg-background">
         <DashboardHeader />
-        <DashboardSidebar />
-
-        <main className="ml-64 p-6">
+        <main className="p-6">
           <div className="min-h-[calc(100vh-8rem)] flex items-center justify-center">
             <motion.div
               initial={{ opacity: 0, y: 20 }}
@@ -214,28 +233,24 @@ export default function AnalyticsPage() {
                   <BarChart3 className="w-10 h-10 text-primary" />
                 </div>
                 <h2 className="text-2xl font-bold bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent mb-4">
-                  Connect Your Accounts
+                  Channel ID Required
                 </h2>
                 <p className="text-muted-foreground mb-6">
-                  To access analytics, you need to connect at least one platform so we can collect and analyze your
-                  content performance data.
+                  To access analytics, you need to enter your YouTube Channel ID so we can collect and analyze your
+                  content performance data with accurate information.
                 </p>
                 <div className="flex flex-col space-y-3 mb-6">
                   <div className="flex items-center justify-center space-x-4 text-sm text-muted-foreground">
                     <div className="flex items-center space-x-2">
                       <Youtube className="h-4 w-4 text-red-500" />
-                      <span>YouTube</span>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <Instagram className="h-4 w-4 text-pink-500" />
-                      <span>Instagram</span>
+                      <span>YouTube Channel ID Required</span>
                     </div>
                   </div>
                 </div>
                 <Link href="/connect-accounts">
                   <Button className="gradient-primary text-white hover:opacity-90 group">
                     <LinkIcon className="w-4 h-4 mr-2" />
-                    Connect Accounts
+                    Enter Channel ID
                   </Button>
                 </Link>
               </Card>
@@ -249,9 +264,7 @@ export default function AnalyticsPage() {
   return (
     <div className="min-h-screen bg-background">
       <DashboardHeader />
-      <DashboardSidebar />
-
-      <main className="ml-64 p-6">
+      <main className="p-6">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -289,8 +302,12 @@ export default function AnalyticsPage() {
                   <SelectItem value="1y">Last year</SelectItem>
                 </SelectContent>
               </Select>
-              <Button variant="outline" size="sm" className="glass bg-transparent">
-                <RefreshCw className="h-4 w-4 mr-2" />
+              <Button variant="outline" size="sm" className="glass bg-transparent" disabled={isLoadingData}>
+                {isLoadingData ? (
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-4 w-4 mr-2" />
+                )}
                 Refresh
               </Button>
               <Button variant="outline" size="sm" className="glass bg-transparent">
@@ -486,7 +503,7 @@ export default function AnalyticsPage() {
                         className="flex items-center justify-between p-3 rounded-lg glass hover:bg-primary/5 transition-colors"
                       >
                         <div className="flex-1">
-                          <h4 className="font-medium text-sm">{post.title}</h4>
+                          <h4 className="font-medium text-sm line-clamp-1">{post.title}</h4>
                           <div className="flex items-center space-x-2 mt-1">
                             <Badge variant="outline" className="text-xs">
                               {post.platform === "YouTube" && <Youtube className="w-3 h-3 mr-1 text-red-500" />}
